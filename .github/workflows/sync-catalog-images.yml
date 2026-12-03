@@ -1,3 +1,4 @@
+# Dropbox-to-GitHub catalog image sync
 name: Sync catalog images from Dropbox
 
 on:
@@ -41,16 +42,14 @@ jobs:
           ]
 
           for target, env_name, expected, prefix in catalogs:
-              url = os.environ[env_name]
-              response = requests.get(url, timeout=180, allow_redirects=True)
+              response = requests.get(os.environ[env_name], timeout=180, allow_redirects=True)
               response.raise_for_status()
               archive = zipfile.ZipFile(io.BytesIO(response.content))
               pngs = []
               for info in archive.infolist():
                   if info.is_dir() or not info.filename.lower().endswith(".png"):
                       continue
-                  base = Path(info.filename).name
-                  match = re.fullmatch(r"\((\d+)\)\.png", base)
+                  match = re.fullmatch(r"\((\d+)\)\.png", Path(info.filename).name)
                   if match:
                       pngs.append((int(match.group(1)), info))
               pngs.sort(key=lambda x: x[0])
@@ -64,8 +63,9 @@ jobs:
                   old.unlink()
               for number, info in pngs:
                   with archive.open(info) as src:
-                      image = Image.open(src).convert("RGB")
-                      image.save(out / f"{prefix}-{number:02d}.webp", "WEBP", quality=88, method=6)
+                      Image.open(src).convert("RGB").save(
+                          out / f"{prefix}-{number:02d}.webp", "WEBP", quality=88, method=6
+                      )
               print(f"{target}: converted {len(pngs)} images")
           PY
 
