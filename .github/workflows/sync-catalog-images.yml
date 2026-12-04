@@ -2,10 +2,6 @@
 name: Sync catalog images from Dropbox
 
 on:
-  push:
-    branches: [main]
-    paths:
-      - ".github/workflows/sync-catalog-images.yml"
   workflow_dispatch:
 
 permissions:
@@ -25,9 +21,9 @@ jobs:
 
       - name: Download, validate and convert catalog images
         env:
-          SPEECH_LINK: "https://www.dropbox.com/scl/fo/17uz4dtrppvrsoqu4lewu/AA1J10NDck4WPpY9LR8Hnv4?rlkey=bpjb9y7d1p04u3vg0x13nwbel&st=8ndjr4oo&dl=1"
-          FIRST_WORDS_LINK: "https://www.dropbox.com/scl/fo/fm5krmajx6sdash12vcn8/AB11kYE_vF4pksnDAF-kP2o?rlkey=qx322ekg6e5znqmsd2gn8e3np&st=chnz4wnc&dl=1"
-          EMOTIONS_LINK: "https://www.dropbox.com/scl/fo/o4ke6pbhuip762tibkj6l/AP5P_M-KAxdax_BU_a45HaA?rlkey=35egacdqqikt63h8qwta79nkj&st=8tiexpok&dl=1"
+          SPEECH_LINK: ${{ secrets.DROPBOX_SPEECH_LINK }}
+          FIRST_WORDS_LINK: ${{ secrets.DROPBOX_FIRST_WORDS_LINK }}
+          EMOTIONS_LINK: ${{ secrets.DROPBOX_EMOTIONS_LINK }}
         run: |
           python -m pip install --quiet pillow requests
           python <<'PY'
@@ -42,9 +38,15 @@ jobs:
           ]
 
           for target, env_name, expected, prefix in catalogs:
-              response = requests.get(os.environ[env_name], timeout=180, allow_redirects=True)
-              response.raise_for_status()
-              archive = zipfile.ZipFile(io.BytesIO(response.content))
+              link = os.environ.get(env_name, "").strip()
+              if not link:
+                  raise SystemExit(f"{target}: read-only Dropbox link is not configured")
+              try:
+                  response = requests.get(link, timeout=180, allow_redirects=True)
+                  response.raise_for_status()
+                  archive = zipfile.ZipFile(io.BytesIO(response.content))
+              except (requests.RequestException, zipfile.BadZipFile):
+                  raise SystemExit(f"{target}: Dropbox archive could not be downloaded") from None
               pngs = []
               for info in archive.infolist():
                   if info.is_dir() or not info.filename.lower().endswith(".png"):
